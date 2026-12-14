@@ -1,7 +1,7 @@
 {
   "language": "en",
-  "summary": "The shop works on desktop but is not ready for phones: a wide block makes every page scroll sideways, and two headlines sit on top of each other. The Prices link in the menu leads to a missing page, and the contact form accepts any email address, so some leads will be unreachable.\nThe good part: the form sends the visitor's data and shows a clear thank-you message.",
+  "summary": "On the tested home page a wide block causes sideways scrolling on a phone, and two headlines overlap. The Prices link in the menu leads to a missing page, and the contact form accepts any email address, so some leads will be unreachable.\nThe simulated contact request includes the test data and the interface shows a thank-you message. Inbox delivery is unverified.",
   "plan": ["Constrain the wide block so phones stop scrolling sideways", "Point Prices to a real page or remove it from the menu", "Validate the email field before sending (type=\"email\")", "Replace the lorem ipsum on the home page", "Add a privacy note under the form, then titles, descriptions and share images"],
   "issues": [{ "area": "review", "sev": "P1", "title": "The first screen does not say what the shop sells", "where": "/ · every device", "detail": "Headline \"Fixture shop\" and placeholder text, no product, no price", "fix": "One line on what you sell and for whom, and one button to the catalogue", "shot": "shots/layout/home--chromium-iphone-15.jpg" }],
-  "passed": ["Contact form: three steps from the home page on phone and desktop"]
+  "passed": ["The contact form is visible in both tested viewport sizes."]
 }

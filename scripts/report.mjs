@@ -5,6 +5,7 @@
 // node scripts/report.mjs <run-dir> --list   → issues.json with an id per issue group, for findings.json
 // node scripts/report.mjs <run-dir>          → report.html
 import fs from 'fs';
+import path from 'node:path';
 import { runDir, readJSON, writeJSON, exists } from './lib/browser.mjs';
 
 const R = runDir(process.argv[2]);
@@ -46,8 +47,15 @@ const sevCount = s => live.filter(g => g.sev === s).length;
 const areaScore = a => Math.max(0, 100 - live.filter(g => g.area === a).reduce((n, g) => n + ({ P0: 30, P1: 10, P2: 3 })[g.sev], 0));
 const present = AREAS.filter(a => data[a]);
 const overall = Math.round(present.reduce((n, a) => n + areaScore(a) * WEIGHT[a], 0) / Math.max(1, present.reduce((n, a) => n + WEIGHT[a], 0)));
-const verdict = F.verdict || (sevCount('P0') ? W.not : sevCount('P1') ? W.fix : W.ready);
-const tone = sevCount('P0') ? 'bad' : sevCount('P1') ? 'warn' : 'good';
+const layout = data.layout;
+if (layout) {
+  layout.engines ??= [...new Set((layout.results || []).map(r => r.engine))];
+  layout.viewports ??= [...new Set((layout.results || []).map(r => r.viewport))];
+}
+const partial = present.length < AREAS.length || layout?.quick || layout?.results?.length < layout?.expected;
+const incomplete = lang === 'ru' ? 'Проверка неполная' : 'Partial check';
+const verdict = F.verdict || (sevCount('P0') ? W.not : sevCount('P1') ? W.fix : partial ? incomplete : W.ready);
+const tone = sevCount('P0') ? 'bad' : sevCount('P1') ? 'warn' : partial ? 'warn' : 'good';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const shotsOf = g => [...new Set(g.items.map(i => i.shot).filter(Boolean))].slice(0, 3);
@@ -61,11 +69,16 @@ const row = g => `<article class="iss ${g.sev}" id="${g.id}">
 const sheets = exists(R.out('shots')) ? fs.readdirSync(R.out('shots')).filter(f => /^sheet-.*\.jpg$/.test(f)).sort() : [];
 const passed = present.flatMap(a => (data[a].checks || []).filter(c => c.ok).map(c => ({ a, ...c })));
 const notChecked = [
-  ...(lang === 'ru' ? ['Настоящие iPhone и Android: проверены движки WebKit, Chromium и Firefox в эмуляции, а не сами устройства', 'Закрытые разделы, оплата и личные кабинеты'] : ['Real iPhones and Android phones: the WebKit, Chromium and Firefox engines were checked in emulation, not the devices', 'Pages behind a login, payments and accounts']),
+  ...(lang === 'ru' ? ['Реальные устройства iPhone и Android', 'Закрытые разделы, оплата и личные кабинеты'] : ['Physical iPhones and Android phones', 'Pages behind a login, payments and accounts']),
+  ...(layout?.expected > layout?.results?.length ? [`${lang === 'ru' ? 'Получено экранов' : 'Layout results'}: ${layout.results.length}/${layout.expected}`] : []),
+  ...(data.forms?.forms?.some(f => f.steps?.filled?.success === null) ? [lang === 'ru' ? 'Экран после перехваченного GET-запроса формы' : 'Confirmation page after an intercepted GET form'] : []),
+  ...(data.forms?.forms?.some(f => f.realSkipped) ? [lang === 'ru' ? 'Некоторые реальные отправки пропущены. Подробности в forms.json' : 'Some live form checks skipped. See forms.json'] : []),
+  ...(data.forms?.real ? [lang === 'ru' ? 'Доставку тестовых заявок должен подтвердить получатель' : 'Recipient confirmation of delivery is pending'] : []),
   ...(!data.forms?.real ? [lang === 'ru' ? 'Доходят ли заявки до почты или CRM: формы перехвачены, реальные заявки не отправлялись' : 'Whether leads reach the inbox or CRM: forms were intercepted, no real submission was sent'] : []),
-  ...(data.audits?.psi?.some(p => p.error) ? [lang === 'ru' ? 'PageSpeed Insights не ответил (лимит): скорость измерена локально' : 'PageSpeed Insights did not answer (quota): speed was measured locally'] : []),
-  ...(data.layout?.engines?.length < 3 ? [`${lang === 'ru' ? 'Не запустились движки' : 'Engines that did not start'}: ${['chromium', 'webkit', 'firefox'].filter(e => !data.layout.engines.includes(e)).join(', ')}`] : []),
+  ...(data.audits?.psi?.some(p => p.error) ? [lang === 'ru' ? 'PageSpeed Insights вернул неполные данные' : 'PageSpeed Insights did not return all results'] : []),
+  ...(data.layout?.engines?.length < 3 ? [`${lang === 'ru' ? 'Нет результатов для движков' : 'No results for engines'}: ${['chromium', 'webkit', 'firefox'].filter(e => !data.layout.engines.includes(e)).join(', ')}`] : []),
   ...present.length < AREAS.length ? [`${lang === 'ru' ? 'Не запускались проверки' : 'Checks not run'}: ${AREAS.filter(a => !data[a]).map(a => W.areas[a]).join(', ')}`] : [],
+  ...(data.audits ? [!data.audits.ssl?.grades?.length && 'SSL Labs', !data.audits.observatory?.grade && 'Mozilla Observatory', data.audits.w3c?.some(p => p.error) && 'W3C Nu validator'].filter(Boolean) : []),
   ...(F.notChecked || []),
 ];
 const how = [
@@ -75,7 +88,7 @@ const how = [
   data.forms && `${lang === 'ru' ? 'Форм проверено' : 'Forms tested'}: ${data.forms.forms?.length || 0}${data.forms.real ? '' : lang === 'ru' ? ', отправка перехвачена' : ', sending intercepted'}`,
   data.privacy && `${lang === 'ru' ? 'Cookie и трекеры: до согласия, после отказа, после согласия' : 'Cookies and trackers: before consent, after reject, after accept'} · ${data.privacy.law}`,
   data.perf && `${lang === 'ru' ? 'Скорость' : 'Speed'}: ${data.perf.setting}`,
-  data.audits && 'PageSpeed Insights, W3C Nu validator, Mozilla Observatory, SSL Labs',
+  data.audits && [data.audits.psi?.some(p => !p.error) && 'PageSpeed Insights', data.audits.w3c?.some(p => !p.error) && 'W3C Nu validator', data.audits.observatory?.grade && 'Mozilla Observatory', data.audits.ssl?.grades?.length && 'SSL Labs'].filter(Boolean).join(', '),
   data.a11y && 'axe-core (WCAG 2.2 AA) + Tab',
   data.text && `${lang === 'ru' ? 'Тексты' : 'Text'}: cspell (en, ru) + ${lang === 'ru' ? 'чтение' : 'reading'}`,
 ].filter(Boolean);
@@ -101,9 +114,10 @@ main{max-width:1040px;margin:0 auto;padding:48px 24px 96px}h1{font-size:34px;lin
 details summary{cursor:pointer;color:var(--mute)}.note{color:var(--mute);font-size:13px;margin-top:40px}ul.plain{padding-left:20px}
 </style><main>
 <h1>${esc(W.title)}: ${esc((R.cfg.name || new URL(R.cfg.url).hostname))}</h1>
-<div class="meta">${esc(R.cfg.name ? '' : R.cfg.url)} · ${new Date().toISOString().slice(0, 10)}${R.cfg.brief?.what ? ' · ' + esc(R.cfg.brief.what) : ''}</div>
-<section class="verdict ${tone}"><div class="big">${overall}<small>/100</small></div><p>${esc(verdict)}</p>
+<div class="meta">${R.cfg.name ? '' : esc(R.cfg.url) + ' · '}${new Date().toISOString().slice(0, 10)}${R.cfg.brief?.what ? ' · ' + esc(R.cfg.brief.what) : ''}</div>
+<section class="verdict ${tone}"><div class="big">${present.length ? overall + '<small>/100</small>' : 'N/A'}</div><p>${esc(verdict)}</p>
 <div class="counts"><span class="P0">${W.P0}: ${sevCount('P0')}</span><span class="P1">${W.P1}: ${sevCount('P1')}</span><span class="P2">${W.P2}: ${sevCount('P2')}</span></div></section>
+${partial ? `<p>${incomplete} · ${present.length}/${AREAS.length} ${lang === 'ru' ? 'разделов. Оценка только по имеющимся данным.' : 'areas. Score covers available results only.'}</p>` : ''}
 <div class="scores">${present.map(a => { const v = areaScore(a); return `<div>${esc(W.areas[a])}<br><b>${v}</b><i style="--v:${v}%;--c:${v >= 85 ? 'var(--good)' : v >= 60 ? 'var(--P1)' : 'var(--P0)'}"></i></div>`; }).join('')}</div>
 ${F.summary ? `<h2>${W.summary}</h2><div class="summary">${esc(F.summary)}</div>` : ''}
 ${F.plan?.length ? `<h2>${W.plan}</h2><ol class="plan">${F.plan.map(p => `<li>${esc(p)}</li>`).join('')}</ol>` : ''}
@@ -117,3 +131,15 @@ ${groups.some(g => g.dismissed) ? `<details><summary>${lang === 'ru' ? 'Отбр
 </main></html>`;
 fs.writeFileSync(R.out('report.html'), html);
 console.log(`${verdict} · ${overall}/100 · P0 ${sevCount('P0')} · P1 ${sevCount('P1')} · P2 ${sevCount('P2')}\n→ ${R.out('report.html')}`);
+
+if (process.argv.includes('--standalone')) {
+  const folder = fs.realpathSync(R.out('.')) + path.sep;
+  const portable = html.replace(/(src|href)="(shots\/[^"]+\.(?:jpe?g|png|webp))"/gi, (_, attr, file) => {
+    const target = fs.realpathSync(R.out(file.replaceAll('&amp;', '&')));
+    if (!target.startsWith(folder + 'shots' + path.sep)) throw new Error('Expected a local screenshot');
+    const format = path.extname(target).slice(1).toLowerCase().replace(/^jpg$/, 'jpeg');
+    return `${attr}="data:image/${format};base64,${fs.readFileSync(target).toString('base64')}"`;
+  });
+  fs.writeFileSync(R.out('report-standalone.html'), portable);
+  console.log(R.out('report-standalone.html'));
+}

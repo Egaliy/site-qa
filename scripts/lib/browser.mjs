@@ -57,13 +57,14 @@ export async function launch(engine = 'chromium') {
 }
 
 // A context for one viewport with the guard on. `log` collects every request, every tracker hit and every
-// form submission the guard stopped. submit:true lets non-GET requests through (real test submissions).
-export async function newContext(browser, vp = VIEWPORTS[7], { submit = false, engine = 'chromium', storage } = {}) {
+// form submission the guard stopped. A form run may authorize one specific request after a dry run.
+export async function newContext(browser, vp = VIEWPORTS[7], { formTest = false, engine = 'chromium', storage } = {}) {
   const d = vp.device && devices[vp.device] ? devices[vp.device] : {};
   const opts = { viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: vp.dpr || 1, isMobile: !!vp.touch && engine !== 'firefox', hasTouch: !!vp.touch, locale: 'en-US' };
   if (d.userAgent) opts.userAgent = d.userAgent;
   if (storage) opts.storageState = storage;
-  const ctx = await browser.newContext(opts);
+  const ctx = await browser.newContext({ ...opts, serviceWorkers: 'block' });
+  if (formTest) await ctx.routeWebSocket('**/*', socket => socket.close());
   const log = { requests: [], trackers: [], stopped: [], failed: [] };
   ctx.log = log;
   await ctx.route('**/*', async route => {
@@ -72,9 +73,17 @@ export async function newContext(browser, vp = VIEWPORTS[7], { submit = false, e
     if (t) {
       log.trackers.push({ name: t, url, method, hit: method !== 'GET' || HIT.test(url), t: Date.now() });
       if (method !== 'GET' || HIT.test(url) || r.resourceType() === 'image' || r.resourceType() === 'ping') return route.fulfill({ status: 204, body: '' });
-      return route.continue();
+      if (!ctx.testingForm) return route.continue();
     }
-    if (!submit && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && r.resourceType() !== 'websocket') {
+    // Arm before filling, including input listeners and native GET form navigation.
+    if (formTest && ctx.testingForm && method === 'GET') {
+      if (r.isNavigationRequest() || new URL(url).search || ['fetch', 'xhr'].includes(r.resourceType())) {
+        log.stopped.push({ url, method, body: new URL(url).search.slice(1), t: Date.now() });
+        return route.fulfill({ status: 204 });
+      }
+    }
+    if (formTest && ctx.allowOnce?.(r)) return route.continue();
+    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && r.resourceType() !== 'websocket') {
       log.stopped.push({ url, method, body: (r.postData() || '').slice(0, 4000), headers: r.headers(), t: Date.now() });
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"qa":"answered locally by site-qa, nothing was sent"}' });
     }

@@ -11,8 +11,8 @@ import { launch, newContext, newPage, open, runDir, Issues, pages, VIEWPORTS, sh
 const R = runDir(process.argv[2]);
 const I = new Issues('forms');
 const real = process.argv.includes('--submit');
-if (real && !R.cfg.brief?.submitForReal) { console.log('--submit needs qa.json → brief.submitForReal: true (the author agreed to real test submissions)'); process.exit(1); }
-const T = R.cfg.brief?.testData || { name: 'QA Test', email: 'qa-test@example.com', phone: '+10000000000', message: 'TEST from site-qa, please ignore' };
+if (real && R.cfg.brief?.submitForReal !== true) { console.log('--submit needs qa.json → brief.submitForReal: true (the author agreed to real test submissions)'); process.exit(1); }
+const T = { name: 'QA Test', email: 'qa-test@example.com', phone: '+10000000000', message: 'TEST from site-qa, please ignore', ...R.cfg.brief?.testData };
 const list = exists(R.out('crawl.json')) ? readJSON(R.out('crawl.json')).pages.filter(p => p.ok && (p.forms?.length || p.buttons?.some(b => /send|submit|subscribe|contact|request|get|book|apply|отправ|заявк|записат|подпис/i.test(b)))).map(p => p.url) : pages(R);
 const pagesToCheck = [...new Set([R.cfg.url, ...list, ...(R.cfg.brief?.forms || []).map(f => f.page).filter(Boolean)])].slice(0, 15);
 
@@ -71,17 +71,28 @@ const submit = async (page, id) => {
 };
 const SUCCESS = /thank|thanks|success|received|sent|we('ll| will) (be in touch|get back|contact)|submitted|спасибо|отправлен|получили|заявка принята|свяжемся|danke|merci|gracias/i;
 
-const forms = [], seen = new Set();
+const forms = [], seen = new Set(), attempted = new Set();
+const hasTestData = body => [T.email, T.phone, T.message, T.name].some(value =>
+  typeof value === 'string' && value.trim() && [value, encodeURIComponent(value), new URLSearchParams({v:value}).toString().slice(2)].some(v => body.includes(v)));
+const prepare = async (page, url) => {
+  page.context().testingForm = false;
+  const opened = await open(page, url, { wait: 1200 });
+  if (!opened.ok) throw new Error('Could not reload form ' + url);
+  await acceptCookies(page);
+  const list = await page.evaluate(FIND);
+  page.context().testingForm = true;
+  return list;
+};
 const b = await launch('chromium');
 for (const vp of [VIEWPORTS.find(v => v.name === 'desktop'), VIEWPORTS.find(v => v.name === 'iphone-15')]) {
   for (const url of pagesToCheck) {
-    const ctx = await newContext(b, vp, { submit: false });
+    const ctx = await newContext(b, vp, { formTest: true });
     const page = await newPage(ctx);
     if (!(await open(page, url)).ok) { await ctx.close(); continue; }
     await acceptCookies(page);
     const found = await page.evaluate(FIND);
     for (const f of found) {
-      const key = `${f.action}|${f.fields.map(x => x.name).join(',')}|${vp.name}`;
+      const key = JSON.stringify([url, f.id, vp.name]);
       if (seen.has(key)) continue; seen.add(key);
       const where = `${short(url)} · ${vp.name} · form "${f.text.slice(0, 40)}"`;
       const rec = { page: short(url), device: vp.name, ...f, steps: {} };
@@ -93,6 +104,7 @@ for (const vp of [VIEWPORTS.find(v => v.name === 'desktop'), VIEWPORTS.find(v =>
         if (/mail|name|phone|tel/i.test(x.name + x.label) && !x.autocomplete) I.add('P2', 'No autocomplete on a personal field', { where, detail: x.name, fix: 'autocomplete="email" / "name" / "tel" lets browsers fill it in one tap' });
       }
       if (vp.name === 'desktop' && !f.privacyNear && f.fields.some(x => /mail|phone|tel|name/i.test(x.name + x.label + x.type))) I.add('P1', 'No privacy notice or consent next to the form', { where, fix: 'Link the privacy policy under the button ("By sending you agree to…"), and a consent checkbox where the law asks for one' });
+      await prepare(page, url);
       // 1. empty submit
       let n0 = ctx.log.stopped.length;
       await submit(page, f.id);
@@ -103,45 +115,60 @@ for (const vp of [VIEWPORTS.find(v => v.name === 'desktop'), VIEWPORTS.find(v =>
       if (!sentEmpty && !st.invalid && !/required|обязательн|fill|заполн|enter|введите|invalid|error|ошибк/i.test(st.text.slice(-4000))) I.add('P2', 'Empty submit gives no visible message', { where, fix: 'Show what is missing, next to the field' });
       // 2. wrong email
       if (f.fields.some(x => x.type === 'email' || /mail/i.test(x.name + x.label + x.placeholder))) {
-        await open(page, url, { wait: 1200 }); await acceptCookies(page); await page.evaluate(FIND);
+        await prepare(page, url);
         await fill(page, f.id, true); n0 = ctx.log.stopped.length; await submit(page, f.id);
-        const sentBad = ctx.log.stopped.length > n0;
+        const sentBad = ctx.log.stopped.slice(n0).some(r => r.body.includes('not-an-email'));
         rec.steps.badEmail = { sent: sentBad };
         if (sentBad) I.add('P1', 'Form accepts a broken email address', { where, detail: '"not-an-email" was sent', fix: 'type="email" or a check before sending: a lead with a broken email is a lost lead' });
       }
       // 3. filled submit
-      await open(page, url, { wait: 1500 }); await acceptCookies(page); await page.evaluate(FIND);
+      await prepare(page, url);
       const before = await page.evaluate(STATE, f.id);
       const filled = await fill(page, f.id, false);
       n0 = ctx.log.stopped.length; const h0 = ctx.log.trackers.filter(t => t.hit).length, r0 = ctx.log.requests.length;
       await submit(page, f.id);
       const after = await page.evaluate(STATE, f.id).catch(() => before);
-      const req = ctx.log.stopped.slice(n0);
+      const req = ctx.log.stopped.slice(n0).filter(r => r.method !== 'GET' || hasTestData(r.body));
+      const simulatedNavigation = req.some(r => r.method === 'GET');
       const navigated = after.url !== before.url;
       const success = navigated || after.gone || (SUCCESS.test(after.text) && !SUCCESS.test(before.text));
-      const carries = req.some(r => r.body.includes(T.email.split('@')[0]) || r.body.includes(encodeURIComponent(T.email)) || r.body.includes(T.name.split(' ')[0]));
+      const carries = req.some(r => hasTestData(r.body));
       const conv = ctx.log.trackers.filter(t => t.hit).slice(h0);
-      rec.steps.filled = { filled, requests: req.map(r => ({ url: r.url, method: r.method, body: r.body.slice(0, 600) })), carriesData: carries, success, navigated, conversion: conv.map(c => c.name) };
+      rec.steps.filled = { filled, requests: req.map(r => ({ url: r.url, method: r.method, body: r.body.slice(0, 600) })), carriesData: carries, success: simulatedNavigation ? null : success, navigated, conversion: conv.map(c => c.name) };
       if (!req.length && !navigated) I.add('P0', 'Filled form sends nothing', { where, detail: `${filled} fields filled, no request left the page`, fix: 'Leads are lost: check the submit handler and the endpoint' });
       else if (req.length && !carries) I.add('P1', 'Form request does not carry the visitor\'s data', { where, detail: req.map(r => `${r.method} ${r.url}`).join(', '), fix: 'Check that field names reach the endpoint (look at the body in forms.json)' });
-      if ((req.length || navigated) && !success) I.add('P1', 'No clear success message after sending', { where, fix: 'Say it worked and what happens next ("Thanks, we reply within a day")' });
-      if ((req.length || navigated) && !conv.length && ctx.log.trackers.length) I.add('P2', 'No analytics event on a sent form', { where, detail: `trackers on the page: ${[...new Set(ctx.log.trackers.map(t => t.name))].join(', ')}`, fix: 'Send a conversion event (generate_lead, Lead, reachGoal) so ads and reports see the lead' });
+      if (!simulatedNavigation && (req.length || navigated) && !success) I.add('P1', 'No clear success message after sending', { where, fix: 'Say it worked and what happens next ("Thanks, we reply within a day")' });
+      if (!simulatedNavigation && (req.length || navigated) && !conv.length && ctx.log.trackers.length) I.add('P2', 'No analytics event on a sent form', { where, detail: `trackers on the page: ${[...new Set(ctx.log.trackers.map(t => t.name))].join(', ')}`, fix: 'Send a conversion event (generate_lead, Lead, reachGoal) so ads and reports see the lead' });
       rec.destination = [...new Set(req.map(r => { try { return new URL(r.url).hostname; } catch { return ''; } }))].join(', ');
-      // 4. real submission, once, only with the author's yes
-      if (real && !rec.realSent) {
-        const rctx = await newContext(b, vp, { submit: true });
-        const rp = await newPage(rctx);
-        await open(rp, url); await acceptCookies(rp); await rp.evaluate(FIND);
-        await fill(rp, f.id, false);
-        const resp = rp.waitForResponse(r => r.request().method() !== 'GET', { timeout: 15000 }).catch(() => null);
-        await submit(rp, f.id);
-        const r = await resp;
-        rec.realSent = { status: r?.status() || null, url: r?.url() || null, at: new Date().toISOString() };
-        if (!r || r.status() >= 400) I.add('P0', 'Real test submission failed', { where, detail: `${r?.status() || 'no response'} ${r?.url() || ''}`, fix: 'The endpoint refuses leads: check keys, CORS, spam filters and quotas' });
-        await rctx.close();
+      // Both viewports simulate the form. Authorize only one matching POST per form per run.
+      const identity = JSON.stringify([f.action || url, f.fields.map(x => x.name).sort()]);
+      const candidates = req.filter(r => r.method === 'POST' && hasTestData(r.body));
+      if (real && !attempted.has(identity) && candidates.length === 1) {
+        const target = candidates[0].url;
+        const rctx = await newContext(b, vp, { formTest: true });
+        try {
+          const rp = await newPage(rctx);
+          const again = (await prepare(rp, url)).find(x => x.id === f.id);
+          if (!again || JSON.stringify(again) !== JSON.stringify(f)) throw new Error('Form changed before submission');
+          await fill(rp, f.id, false);
+          let sent;
+          rctx.allowOnce = request => {
+            if (sent || request.method() !== 'POST' || request.url() !== target || !hasTestData(request.postData() || '')) return false;
+            sent = request;
+            attempted.add(identity);
+            return true;
+          };
+          const resp = rp.waitForResponse(r => r.request() === sent, { timeout: 15000 }).catch(() => null);
+          await submit(rp, f.id);
+          const r = sent ? await resp : null;
+          if (sent) rec.realSent = { status: r?.status() || null, url: target, at: new Date().toISOString() };
+          if (!r || r.status() >= 400) I.add('P1', 'Real test submission unconfirmed', { where, detail: String(r?.status() || 'no matching response'), fix: 'Check delivery before attempting another test' });
+        } finally { await rctx.close(); }
+      } else if (real && !attempted.has(identity)) {
+        rec.realSkipped = 'No unique POST with marked test data';
       }
       forms.push(rec);
-      process.stdout.write(`  ${vp.name} ${short(url)}: form "${f.text.slice(0, 30)}" → ${req.length ? 'request' : navigated ? 'navigates' : 'nothing'}${success ? ', success shown' : ''}${real ? ', sent for real' : ''}\n`);
+      process.stdout.write(`  ${vp.name} ${short(url)}: form "${f.text.slice(0, 30)}" → ${req.length ? 'request' : navigated ? 'navigates' : 'nothing'}${success ? ', success shown' : ''}${rec.realSent ? ', real POST attempted' : ''}\n`);
     }
     await ctx.close();
   }
@@ -151,7 +178,11 @@ if (!forms.length) { I.pass('forms found', '0: no forms on the checked pages'); 
 else {
   I.pass('forms found', String(forms.length));
   forms.every(f => f.steps.filled?.requests?.length || f.steps.filled?.navigated) ? I.pass('every form sends') : I.fail('every form sends');
-  forms.every(f => f.steps.filled?.success) ? I.pass('success message after sending') : I.fail('success message after sending');
+  const observable = forms.filter(f => f.steps.filled.success !== null);
+  if (observable.length) {
+    if (observable.every(f => f.steps.filled.success)) I.pass('success message on simulated submissions', String(observable.length));
+    else I.fail('success message on simulated submissions');
+  }
 }
-if (real) console.log('\nReal test submissions were sent with:', JSON.stringify(T), '\nAsk the author whether each arrived (inbox, CRM, Telegram, spreadsheet) and record the answer in qa.json → brief.leadsArrived.');
-I.save(R, { forms, real });
+if (attempted.size) console.log('\nReal POST attempts:', attempted.size, '\nAsk the author whether each arrived (inbox, CRM, Telegram, spreadsheet) and record the answer in qa.json → brief.leadsArrived.');
+I.save(R, { forms, real: attempted.size > 0, realAttempts: attempted.size });

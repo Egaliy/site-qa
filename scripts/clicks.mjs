@@ -20,6 +20,8 @@ const ENUM = ([sel, root, start]) => {
   const scope = root ? document.querySelector(`[data-qa-id="${root}"]`)?.closest('[role=dialog],dialog,nav,[aria-modal],header,aside,ul,div') || document : document;
   let k = start; const out = [];
   for (const e of scope.querySelectorAll(sel)) {
+    // Native form actions belong to the guarded forms pass, including GET forms.
+    if (e.form && ['submit', 'image'].includes(e.type)) continue;
     if (e.dataset.qaId || !vis(e) || e.disabled || e.closest('[data-qa-id]:not(body)') && e.closest('[data-qa-id]') !== e && e.closest('[data-qa-id]').matches('a,button')) continue;
     e.dataset.qaId = String(k++);
     const r = e.getBoundingClientRect();
