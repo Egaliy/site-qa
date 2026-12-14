@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+.env
+.env.*
+qa/
+work/
+# internal notes, kept local
+PLAN.md

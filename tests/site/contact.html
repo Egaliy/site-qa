@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Contact the fixture shop</title><meta name="description" content="Leave a request and the fixture shop will answer. Used to test form checks in site-qa."></head>
+<body><h1>Contact</h1>
+<form id="f"><input name="name" placeholder="Name"><input name="email" placeholder="Email" required><textarea name="message" placeholder="Message"></textarea><button>Send</button></form>
+<script>document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();await fetch('/api/lead',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});e.target.outerHTML='<p>Thanks! We will reply within a day.</p>'})</script>
+<a href="/">Home</a></body></html>

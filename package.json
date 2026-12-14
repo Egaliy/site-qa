@@ -1,0 +1,22 @@
+{
+  "name": "site-qa",
+  "version": "1.0.0",
+  "description": "A Claude Code skill that checks a website before launch: speed, layout on every device and browser, every button, forms and analytics, cookies and legal pages, text, SEO and accessibility. One HTML report.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Egor Galiy (https://egor.digital)",
+  "private": true,
+  "dependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "@cspell/dict-ru_ru": "^2.2.0",
+    "cspell": "^8.17.0",
+    "playwright": "^1.56.1"
+  },
+  "scripts": {
+    "setup": "bash scripts/setup.sh",
+    "test": "node tests/run.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
