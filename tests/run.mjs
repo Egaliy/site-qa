@@ -24,7 +24,7 @@ fs.rmSync(dir, { recursive: true, force: true });
 const go = (s, ...a) => new Promise(ok => { const c = spawn(process.execPath, [path.join(ROOT, 'scripts', s + '.mjs'), ...a], { stdio: ['ignore', 'pipe', 'pipe'] }); let o = ''; c.stdout.on('data', d => o += d); c.stderr.on('data', d => o += d); c.on('close', code => { if (code) throw new Error(s + ' exited ' + code + ': ' + o); ok(code); }); });
 await go('new', url, dir);
 const qa = JSON.parse(fs.readFileSync(path.join(dir, 'qa.json'), 'utf8')); qa.maxPages = 10; qa.name = 'Fixture shop (test site)'; fs.writeFileSync(path.join(dir, 'qa.json'), JSON.stringify(qa, null, 2));
-for (const [s, ...a] of [['crawl'], ['layout', '--quick', '--pages', '1'], ['clicks', '--pages', '1'], ['forms'], ['seo'], ['text']]) { process.stdout.write(`${s}… `); await go(s, dir, ...a); }
+for (const [s, ...a] of [['crawl'], ['layout', '--quick', '--pages', '1'], ['clicks', '--pages', '1'], ['forms'], ['seo'], ['text'], ['facts']]) { process.stdout.write(`${s}… `); await go(s, dir, ...a); }
 if (fs.existsSync(path.join(HERE, 'findings.json'))) fs.copyFileSync(path.join(HERE, 'findings.json'), path.join(dir, 'findings.json'));
 await go('report', dir, '--standalone');
 const dryLeads = leads;
@@ -59,6 +59,11 @@ const tests = [
   ['seo finds no sitemap', () => has('seo', /sitemap/i)],
   ['text finds lorem ipsum', () => has('text', /lorem/i)],
   ['text finds the doubled word', () => has('text', /doubled/i)],
+  ['facts finds years of experience that differ', () => has('facts', /years of experience differ/i)],
+  ['facts finds two phone numbers', () => has('facts', /different phone/i)],
+  ['facts finds two prices for the Pro plan', () => J('facts').issues.some(i => /different price/i.test(i.title) && /pro plan/.test(i.where))],
+  ['facts finds the company name written differently', () => has('facts', /company name/i)],
+  ['facts writes the claims worksheet', () => fs.readFileSync(path.join(dir, 'facts', 'claims.md'), 'utf8').includes('10 years of experience')],
   ['report is written', () => fs.existsSync(path.join(dir, 'report.html'))],
 ];
 let fail = 0; console.log('');

@@ -9,15 +9,15 @@ import path from 'node:path';
 import { runDir, readJSON, writeJSON, exists } from './lib/browser.mjs';
 
 const R = runDir(process.argv[2]);
-const AREAS = ['layout', 'clicks', 'forms', 'privacy', 'seo', 'a11y', 'text', 'perf', 'audits', 'crawl'];
-const WEIGHT = { layout: 3, clicks: 3, forms: 3, privacy: 3, seo: 2, a11y: 2, text: 2, perf: 2, audits: 1, crawl: 1 };
+const AREAS = ['layout', 'clicks', 'forms', 'privacy', 'seo', 'a11y', 'text', 'facts', 'perf', 'audits', 'crawl'];
+const WEIGHT = { layout: 3, clicks: 3, forms: 3, privacy: 3, seo: 2, a11y: 2, text: 2, facts: 2, perf: 2, audits: 1, crawl: 1 };
 const F = exists(R.out('findings.json')) ? readJSON(R.out('findings.json')) : {};
 const lang = (F.language || R.cfg.reportLanguage || 'en').slice(0, 2);
 const TABLE = {
   en: { title: 'Site check', verdict: 'Verdict', ready: 'Ready to show', fix: 'Ready after the fixes below', not: 'Not ready: fix the blockers first', score: 'Score', summary: 'Summary', plan: 'What to fix, in order', register: 'Problems', passed: 'What passed', screens: 'Screens', notChecked: 'Not checked', how: 'How it was checked', where: 'Where', detail: 'What', todo: 'Fix', P0: 'Blocker', P1: 'Important', P2: 'Minor', more: 'more', none: 'Nothing found.', legal: 'Cookie and legal checks are a checklist of common requirements, not legal advice. For anything that matters, ask a lawyer in the countries you serve.',
-    areas: { layout: 'Layout on devices and browsers', clicks: 'Buttons and links', forms: 'Forms and leads', privacy: 'Cookies, legal, security', seo: 'SEO', a11y: 'Accessibility', text: 'Text', perf: 'Speed', audits: 'Outside audits', crawl: 'Pages and links', review: 'Read by hand' } },
+    areas: { layout: 'Layout on devices and browsers', clicks: 'Buttons and links', forms: 'Forms and leads', privacy: 'Cookies, legal, security', seo: 'SEO', a11y: 'Accessibility', text: 'Spelling and text', facts: 'Facts and consistency', perf: 'Speed', audits: 'Outside audits', crawl: 'Pages and links', review: 'Read by hand' } },
   ru: { title: 'Проверка сайта', verdict: 'Итог', ready: 'Можно показывать', fix: 'Можно показывать после правок ниже', not: 'Пока нельзя: сначала блокеры', score: 'Оценка', summary: 'Коротко', plan: 'Что исправить, по порядку', register: 'Проблемы', passed: 'Что в порядке', screens: 'Скриншоты', notChecked: 'Не проверялось', how: 'Как проверяли', where: 'Где', detail: 'Что', todo: 'Как исправить', P0: 'Блокер', P1: 'Важно', P2: 'Мелочь', more: 'ещё', none: 'Ничего не найдено.', legal: 'Проверка cookie и юридических страниц это список частых требований, а не юридическая консультация. Для важных решений спросите юриста в странах, где работает сайт.',
-    areas: { layout: 'Вёрстка на устройствах и в браузерах', clicks: 'Кнопки и ссылки', forms: 'Формы и заявки', privacy: 'Cookie, юридическое, безопасность', seo: 'SEO', a11y: 'Доступность', text: 'Тексты', perf: 'Скорость', audits: 'Внешние аудиты', crawl: 'Страницы и ссылки', review: 'Проверено вручную' } },
+    areas: { layout: 'Вёрстка на устройствах и в браузерах', clicks: 'Кнопки и ссылки', forms: 'Формы и заявки', privacy: 'Cookie, юридическое, безопасность', seo: 'SEO', a11y: 'Доступность', text: 'Орфография и тексты', facts: 'Факты и согласованность', perf: 'Скорость', audits: 'Внешние аудиты', crawl: 'Страницы и ссылки', review: 'Проверено вручную' } },
 };
 // other languages: English labels, which Claude can override with findings.json → labels
 
@@ -90,7 +90,8 @@ const how = [
   data.perf && `${lang === 'ru' ? 'Скорость' : 'Speed'}: ${data.perf.setting}`,
   data.audits && [data.audits.psi?.some(p => !p.error) && 'PageSpeed Insights', data.audits.w3c?.some(p => !p.error) && 'W3C Nu validator', data.audits.observatory?.grade && 'Mozilla Observatory', data.audits.ssl?.grades?.length && 'SSL Labs'].filter(Boolean).join(', '),
   data.a11y && 'axe-core (WCAG 2.2 AA) + Tab',
-  data.text && `${lang === 'ru' ? 'Тексты' : 'Text'}: cspell (en, ru) + ${lang === 'ru' ? 'чтение' : 'reading'}`,
+  data.text && `${lang === 'ru' ? 'Орфография' : 'Spelling'}: cspell (en, ru) + ${lang === 'ru' ? 'чтение каждой страницы' : 'reading every page'}`,
+  data.facts && (lang === 'ru' ? 'Факты: сверка стажа, цен, контактов, названий, цифр и профилей между страницами + чтение утверждений и проверка по источникам' : 'Facts: experience, prices, contacts, names, numbers and profiles compared across pages + claims read and checked against sources'),
 ].filter(Boolean);
 
 const html = `<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

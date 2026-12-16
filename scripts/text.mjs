@@ -1,7 +1,7 @@
 // Text: every page's visible text goes to text/<page>.txt for Claude to read for sense, tone and logic.
 // Automatic part: spelling (cspell, English and Russian dictionaries, words the site uses a lot are
 // treated as its own vocabulary), placeholders left in (lorem ipsum, TODO, undefined, NaN, {{ }}),
-// doubled words, one word spelled several ways, and contacts or prices that differ between pages.
+// doubled words, one word spelled several ways. Facts that differ between pages are facts.mjs.
 // node scripts/text.mjs <run-dir> [--pages 30]
 import fs from 'fs';
 import path from 'path';
@@ -51,13 +51,6 @@ for (const [, v] of Object.entries(forms)) {
   if ((joined || mixed) && Object.values(v).reduce((a, b) => a + b, 0) > 2)
     I.add('P2', 'Same word written several ways', { detail: Object.entries(v).map(([w, n]) => `${w} ×${n}`).join(', '), fix: 'Pick one spelling (brand names especially) and use it everywhere' });
 }
-// contacts and prices that differ between pages
-const grab = (re, norm = x => x) => { const m = {}; for (const [url, t] of all) for (const x of (t.body.match(re) || []).map(norm)) (m[x] ||= new Set()).add(short(url)); return m; };
-const emails = grab(/[\w.+-]+@[\w-]+\.[\w.]{2,}/g, x => x.toLowerCase());
-const phones = grab(/\+?\d[\d\s().-]{8,}\d/g, x => x.replace(/[^\d+]/g, '')).valueOf();
-const realPhones = Object.fromEntries(Object.entries(phones).filter(([p]) => p.replace('+', '').length >= 10 && p.replace('+', '').length <= 13 && !/^(19|20)\d\d/.test(p.replace('+', ''))));
-if (Object.keys(emails).length > 2) I.add('P2', 'Several contact emails across the site', { detail: Object.entries(emails).map(([e, s]) => `${e} (${[...s].slice(0, 2).join(', ')})`).join('; '), fix: 'Check they are all meant to be there and all read' });
-if (Object.keys(realPhones).length > 1) I.add('P1', 'Different phone numbers on different pages', { detail: Object.entries(realPhones).map(([e, s]) => `${e} (${[...s].slice(0, 2).join(', ')})`).join('; '), fix: 'One number, the same everywhere, unless they are meant for different things' });
 // spelling with cspell
 let unknown = [];
 try {
@@ -73,5 +66,5 @@ try {
 fs.writeFileSync(R.out('text/unknown-words.txt'), unknown.join('\n') + '\n');
 I.pass('pages read', String(all.length));
 I.pass('spelling candidates', `${unknown.length} words not in the dictionaries (names included): text/unknown-words.txt`);
-I.save(R, { pages: all.map(([u, t]) => ({ url: u, file: `text/${slug(u)}.txt`, words: t.body.split(/\s+/).length })), unknown, emails: Object.fromEntries(Object.entries(emails).map(([k, v]) => [k, [...v]])), phones: Object.fromEntries(Object.entries(realPhones).map(([k, v]) => [k, [...v]])) });
-console.log('Claude: read text/*.txt for typos among unknown-words.txt, sense, tone, logic and claims that do not match; add findings to findings.json');
+I.save(R, { pages: all.map(([u, t]) => ({ url: u, file: `text/${slug(u)}.txt`, words: t.body.split(/\s+/).length })), unknown });
+console.log('Next: facts.mjs. Claude: read text/*.txt for typos (unknown-words.txt), grammar and tone; add findings to findings.json');

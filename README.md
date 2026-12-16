@@ -24,7 +24,8 @@ After installing, run `npm test` and open `work/test-run/report.html`. The sampl
 | **Cookies and legal** | Three fresh visits: before any click, after "Reject", after "Accept". Which trackers load and which send data at each step. Whether Reject is as easy as Accept. Finds and reads the privacy policy, cookie policy, terms and Impressum, and checks that they name the services actually running. Rules depend on the countries the site serves (EU, UK, US, Russia). A checklist, not legal advice. |
 | **Security basics** | HTTPS and the redirect to it, HSTS and other headers, mixed content, the TLS grade and certificate expiry from SSL Labs, the Mozilla Observatory grade. |
 | **SEO** | Titles and descriptions (missing, long, duplicated), H1, canonical, lang, Open Graph and Twitter cards, structured data, alt texts, robots.txt, sitemap.xml, a real 404, redirects, www, favicon, llms.txt. |
-| **Text** | Every page's text saved for Claude to read for sense, tone, contradictions and claims. Spelling with local English and Russian dictionaries. Lorem ipsum, TODO, "undefined", template tags, doubled words, a brand written several ways, phone numbers that differ between pages. |
+| **Spelling** | Every page's text saved and read in full. Spelling with local English and Russian dictionaries, then grammar and tone by reading. Lorem ipsum, TODO, "undefined", template tags, doubled words, a brand written several ways. |
+| **Facts and logic** | The same fact compared across every page, title, description and structured data: years of experience, founding year, prices with the same label, phones and emails, company name and registration numbers, opening hours, counts ("120 clients"), awards, ratings, social profiles. Then a worksheet of every claim (superlatives, guarantees, awards, clients, deadlines, numbers) that Claude reads for logic and checks against public sources. Catches the page nobody updated. |
 | **Speed** | Up to five pages by default on a phone over slow 4G with a 4× slower CPU, and on a desktop: LCP, CLS, blocking time, page weight by type, heavy and old-format images, missing compression and caching, the page with web fonts blocked. PageSpeed Insights for lab scores and real-visitor data. |
 | **Accessibility** | axe-core against WCAG 2.2 AA on desktop and phone, plus a keyboard pass checking that every Tab stop has a visible focus ring. |
 | **Markup** | The W3C Nu validator. |
@@ -51,7 +52,7 @@ node scripts/report.mjs qa/example.com --list       # problem ids for findings.j
 node scripts/report.mjs qa/example.com              # qa/example.com/report.html
 ```
 
-Each check also runs alone: `crawl`, `layout`, `clicks`, `forms`, `privacy`, `seo`, `a11y`, `text`, `perf`, `audits`. They write JSON next to `qa.json`, screenshots to `shots/`, page text to `text/`.
+Each check also runs alone: `crawl`, `layout`, `clicks`, `forms`, `privacy`, `seo`, `a11y`, `text`, `facts`, `perf`, `audits`. They write JSON next to `qa.json`, screenshots to `shots/`, page text to `text/`, claims to `facts/claims.md`.
 
 The crawl defaults to 30 pages. Individual checks sample that list. Use a fresh directory for a new review. Use `--quick --skip audits` for a smaller run without third-party audit services. The browser still visits the site and its dependencies. A partial score only represents available results.
 

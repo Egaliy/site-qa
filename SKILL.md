@@ -39,30 +39,36 @@ Every page from the links and the sitemap (up to `maxPages`, default 30), every 
 ```bash
 node <skill>/scripts/run-all.mjs qa/site.com            # --quick: fewer pages, Chromium only
 ```
-or one by one, in this order: `layout`, `clicks`, `forms`, `privacy`, `seo`, `a11y`, `text`, `perf`, `audits`. Each writes `qa/site.com/<area>.json` and prints its counts. A check that fails to start does not stop the others.
+or one by one, in this order: `layout`, `clicks`, `forms`, `privacy`, `seo`, `a11y`, `text`, `facts`, `perf`, `audits`. `facts` reads what `text` saved, so it runs after it. Each writes `qa/site.com/<area>.json` and prints its counts. A check that fails to start does not stop the others.
 
 **4. Look at everything.** This is the part only you can do.
 - `shots/sheet-page-*.jpg`: the first screen of each page on every device and engine side by side. Open each with Read. Look for broken grids, cut text, overlapping blocks, empty areas, wrong fonts (a fallback font means the web font failed), elements that differ between WebKit, Chromium and Firefox, a cookie banner covering the call to action. `shots/sheet-full-*.jpg` shows whole pages per device.
 - `clicks.json → rows`: every click and what it did. Rows with `nothing`, `covered`, `not found again`, and links to the wrong place, need a look in the screenshots or a click by hand.
 - `forms.json → forms[].steps.filled.requests`: the request each form would send. Does it go to the right place (the owner's endpoint, a form service), with every field the owner needs?
 - `privacy.json`: which trackers load, when, and what the legal pages say.
-- `text/*.txt`: read every page. Typos (`text/unknown-words.txt` lists words the dictionaries do not know; most are names), grammar, claims that contradict each other between pages, numbers and prices that differ, empty promises, unclear calls to action, text that does not match the audience from the brief.
 
-**5. Walk the main scenarios by hand.** For each scenario in `brief.scenarios` (for example "find the price and book a call"), go through it as a visitor on a phone and on a desktop: with a browser tool, or a short Playwright script in `qa/<host>/work/`. Note where it stalls, what is confusing, how many steps it takes. These go into `findings.json` as your own issues.
+**5. Copy: spelling, logic and facts.** A stage of its own, done by reading, after the scripts. Owners change a price, a phone or "8 years" on one page and forget the others; this step catches that. Follow `RULES.md → Copy`.
+- **Spelling.** Read every `text/*.txt` in full. `text/unknown-words.txt` lists words the dictionaries do not know (most are names). Also grammar, punctuation, typos the dictionary accepts (form/from, there/their), one language mixed into another, British and American spelling mixed.
+- **Consistency.** `facts.json` lists what differs between pages: experience, founding year, prices, phones, emails, company names, hours, counts, profiles. Confirm each in the text, and look for what the script cannot parse: delivery terms, guarantees, team size, city, services listed differently in the menu and on the page, a case study that tells the result differently from the home page.
+- **Logic.** Read `facts/claims.md` and each page top to bottom: does the headline match the button, does each section follow from the one before, do the numbers add up (since 2015 and "12 years"; "3 plans" with 4 cards), are dates and "new" still current, does a promise contradict the terms ("24/7" and office hours, "free" and a price).
+- **Fact-check.** Public claims about awards, press, clients, ratings, stats and certifications: check each against its source (the award site, the client's site, the public profile) with a web search for the claim. Search only for what is already public on the site. A claim you cannot confirm is "needs proof", not "false".
+Each problem goes into `findings.json` with area `facts` or `text`, the page, the exact quote, and what it should say.
 
-**6. Real test submission (only with a yes).** If the owner agreed:
+**6. Walk the main scenarios by hand.** For each scenario in `brief.scenarios` (for example "find the price and book a call"), go through it as a visitor on a phone and on a desktop: with a browser tool, or a short Playwright script in `qa/<host>/work/`. Note where it stalls, what is confusing, how many steps it takes. These go into `findings.json` as your own issues.
+
+**7. Real test submission (only with a yes).** If the owner agreed:
 ```bash
 node <skill>/scripts/forms.mjs qa/site.com --submit
 ```
 Then ask them whether each lead arrived where it should (`brief.leadsArriveAt`), complete and readable. Record the answer in `findings.json`.
 
-**7. Write `findings.json`.**
+**8. Write `findings.json`.**
 ```bash
 node <skill>/scripts/report.mjs qa/site.com --list      # → issues.json, one id per problem group
 ```
 Go through every group. Drop false positives with a reason, fix wording, translate titles and fixes into the report language, add what you found yourself, write the summary and the fix plan. Format in `RULES.md → findings.json`.
 
-**8. Report.**
+**9. Report.**
 ```bash
 node <skill>/scripts/report.mjs qa/site.com             # → qa/site.com/report.html
 ```

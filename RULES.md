@@ -30,11 +30,27 @@ Look for these in the screenshots and the text, and add them to `findings.json`.
 - The main call to action is below the fold on phones, or hidden behind the cookie banner.
 - Fonts fall back to system fonts in one engine. Colours or images differ between engines.
 - Text that is hard to read: low contrast on a photo, long lines on wide screens, tiny grey footnotes holding important terms.
-- Contradictions: different prices, phone numbers, delivery times or company names on different pages. Promises the site cannot keep ("24/7" with office hours in the footer).
 - Placeholder content: stock text, sample testimonials, "Client name", dead social links, an empty blog.
 - Logic of the copy: claims without proof, jargon the audience will not know, sections in an order that does not lead anywhere, a headline and a button that say different things.
 - Trust: no real contact, no company details, no address when it is expected, a mismatch between the brand name and the legal entity with no explanation.
 - The scenarios from the brief: every step that confuses, needs a guess, or takes longer than it should.
+
+## Copy: spelling, logic and facts
+
+A separate pass after the scripts. The owner wrote these pages at different times; your job is to find where they no longer agree, where the text does not hold together, and what it claims without proof.
+
+| | Severity |
+|---|---|
+| A wrong or mistyped phone, email or messenger link where people contact you. A price at checkout that differs from the page. A false claim about a client or an award. | P0 |
+| The same fact told differently on two pages (experience, prices, founding year, company name, hours, team size, delivery terms). A typo in a headline, button or price. A promise the terms contradict. Outdated facts ("new in 2023", last year's numbers). | P1 |
+| A typo in body text. A claim that needs a source or a link ("#1 agency", "hundreds of clients"). Mixed spellings of one word. Awkward or unclear wording. | P2 |
+
+- **Which one is right.** When pages disagree, do not guess. Quote both with their pages and ask the owner which is current; the fix is "make them the same".
+- **Facts the script compared.** `facts.json` is a starting point. Drop what is not a contradiction: numbers about different things ("3 projects" in one case study and "120 projects" overall), other people's profiles on a links page, prices in a blog post about prices. Keep the rest.
+- **What the script cannot see.** Services named differently in the menu, on the page and in the footer. A case study whose result differs from the summary on the home page. A team page with 6 people and "a team of 12" in the hero. A city or address that differs. A tagline in the title that the page no longer says.
+- **Logic.** Each page should answer what it is, for whom, why trust it and what to do next, in that order. Flag a headline and a button that promise different things, a section that repeats an earlier one, numbers that do not add up, steps in a process that skip or repeat, a conclusion the page does not support.
+- **Fact-check.** Check public claims against their source: an award on the award site, a client on the client's site or a public case, stars and ratings on the platform, press on the publication. Note the source link in the detail. Not found is "needs proof" (P2), contradicted by the source is P1, or P0 when it names a real client or award. Never send private content to a search; search only for what the site already shows publicly.
+- **Quotes.** Every issue gives the page, the exact words as they are and what they should be.
 
 ## findings.json
 
